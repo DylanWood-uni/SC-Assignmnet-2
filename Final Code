@@ -1,0 +1,153 @@
+# Practical 9 Code
+#Dylan Wood
+
+packages <- c("foreach", "doParallel", "MASS", "iterators", "parallel")
+
+library(foreach)
+library(doParallel)
+library(MASS)
+library(iterators)
+library(parallel)
+
+
+
+# Question 1
+set.seed(123)
+
+results_q1 <- foreach(i = 1:100, .combine = rbind) %do% {
+  
+  x <- rexp(1000, rate = 1)  
+  c(mean = mean(x), variance = var(x))
+  
+}
+
+head(results_q1)
+
+
+
+
+# Question 2
+data(galaxies, package = "MASS")
+B <- 10000
+
+time_serial <- system.time({
+  boot_serial <- foreach(i = 1:B,
+                         .combine = c,
+                         .packages = "MASS") %do% {
+                           median(sample(galaxies, replace = TRUE))
+                         }
+})
+cl <- makeCluster(detectCores() - 1)
+registerDoParallel(cl)
+clusterExport(cl, "galaxies")
+time_parallel <- system.time({
+  boot_parallel <- foreach(i = 1:B,
+                           .combine = c,
+                           .export = "galaxies") %dopar% {
+                             median(sample(galaxies, replace = TRUE))
+                           }
+})
+time_chunked <- system.time({
+  boot_chunked <- foreach(i = 1:(B/1000),
+                          .combine = c,
+                          .export = "galaxies") %dopar% {
+                            replicate(1000, {
+                              median(sample(galaxies, replace = TRUE))
+                            })
+                          }
+})
+
+stopCluster(cl)
+
+time_serial
+time_parallel
+time_chunked
+
+
+
+# Question 3
+set.seed(123)
+
+B <- 1000   
+S <- 1000   
+n <- 50
+true_mean <- 1
+
+coverage_results <- replicate(S, {
+  
+  x <- rexp(n, rate = 1)
+  
+  boot_means <- replicate(B, {
+    mean(sample(x, replace = TRUE))
+  })
+  
+  CI <- quantile(boot_means, c(0.025, 0.975))
+  
+  true_mean >= CI[1] && true_mean <= CI[2]
+  
+})
+
+coverage_estimate <- mean(coverage_results)
+
+coverage_estimate
+
+
+
+# Question 4
+set.seed(1234)
+
+max_values <- foreach(x = irnorm(3, count = 5),
+                      .combine = c) %do% {
+                        max(x)
+                      }
+
+max_values
+
+
+
+
+# Question 5
+data(galaxies)
+
+B <- 10000
+
+time_replicate <- system.time({
+  boot_replicate <- replicate(B, {
+    median(sample(galaxies, replace = TRUE))
+  })
+})
+
+
+cl <- makeCluster(detectCores() - 1)
+
+clusterExport(cl, "galaxies")
+
+time_parLapply <- system.time({
+  boot_parLapply <- unlist(parLapply(cl, 1:B, function(i) {
+    median(sample(galaxies, replace = TRUE))
+  }))
+})
+
+stopCluster(cl)
+
+cl <- makeCluster(detectCores() - 1)
+registerDoParallel(cl)
+
+time_foreach <- system.time({
+  boot_foreach <- foreach(i = 1:B,
+                          .combine = c,
+                          .export = "galaxies") %dopar% {
+                            median(sample(galaxies, replace = TRUE))
+                          }
+})
+
+stopCluster(cl)
+
+time_replicate
+time_parLapply
+time_foreach
+
+
+
+
+
